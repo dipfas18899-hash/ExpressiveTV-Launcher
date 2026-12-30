@@ -39,6 +39,14 @@ android {
         }
     }
 
+    applicationVariants.all {
+        val currentVersionName = versionName
+        outputs.all {
+            val variantOutput = this as? com.android.build.gradle.internal.api.BaseVariantOutputImpl
+            variantOutput?.outputFileName = "ExpressiveTV-Launcher-v${currentVersionName}.apk"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

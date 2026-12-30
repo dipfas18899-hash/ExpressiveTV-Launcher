@@ -828,25 +828,22 @@ private fun SystemTweaksPane(
         )
     }
 
-    // In-App GitHub Releases Updater
-    val updateSubtitle = when {
-        state.isCheckingUpdates -> "Checking GitHub Releases for v${BuildConfig.VERSION_NAME}..."
-        state.availableUpdate != null -> "Installed: v${BuildConfig.VERSION_NAME} • Update available: ${state.availableUpdate.tagName}"
-        else -> "Installed: v${BuildConfig.VERSION_NAME} • Checks GitHub Releases automatically"
+    // Manual Check for Updates card
+    val updateStatusText = when {
+        state.isCheckingUpdates -> "Checking..."
+        state.updateCheckError != null -> "Error: ${state.updateCheckError}"
+        state.availableUpdate != null -> "Update available: ${state.availableUpdate.tagName}"
+        state.hasCheckedForUpdates -> "Up to date"
+        else -> "Not checked yet"
     }
     SettingsRowCard(
-        title = "App Updates",
-        subtitle = updateSubtitle
+        title = "Check for Updates",
+        subtitle = "Current: v${BuildConfig.VERSION_NAME} • $updateStatusText"
     ) {
         ExpressivePillButton(
-            text = when {
-                state.isCheckingUpdates -> "Checking..."
-                state.availableUpdate != null -> "View Update"
-                else -> "Check for Updates"
-            },
+            text = if (state.isCheckingUpdates) "Checking..." else "Check Now",
             leadingIcon = Icons.Rounded.SystemUpdate,
-            isPrimary = state.availableUpdate != null,
-            isOutlined = state.availableUpdate == null,
+            isPrimary = true,
             enabled = !state.isCheckingUpdates,
             onClick = onCheckForUpdates
         )

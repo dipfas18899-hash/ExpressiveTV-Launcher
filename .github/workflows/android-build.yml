@@ -85,11 +85,11 @@ jobs:
             -PappVersionName="${VERSION_NAME}" \
             --no-daemon
 
-      - name: Upload app-debug.apk artifact
+      - name: Upload ExpressiveTV-Launcher APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ExpressiveTV-Launcher-${{ steps.version.outputs.version_tag }}-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ExpressiveTV-Launcher-${{ steps.version.outputs.version_tag }}-apk
+          path: app/build/outputs/apk/debug/ExpressiveTV-Launcher-v*.apk
           if-no-files-found: error
 
       - name: Generate changelog and publish GitHub Release
@@ -103,6 +103,13 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          APK_FILE="$(ls app/build/outputs/apk/debug/ExpressiveTV-Launcher-v*.apk | head -n 1)"
+          if [ -z "$APK_FILE" ] || [ ! -f "$APK_FILE" ]; then
+            echo "ERROR: Expected APK matching ExpressiveTV-Launcher-v*.apk not found" >&2
+            exit 1
+          fi
+          echo "Publishing release asset: $APK_FILE"
+
           {
             echo "## ExpressiveTV Launcher ${VERSION_TAG}"
             echo ""
@@ -134,10 +141,10 @@ jobs:
           fi
 
           if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
-            gh release upload "$VERSION_TAG" app/build/outputs/apk/debug/app-debug.apk --clobber
+            gh release upload "$VERSION_TAG" "$APK_FILE" --clobber
             gh release edit "$VERSION_TAG" --notes-file release-notes.md --latest
           else
-            gh release create "$VERSION_TAG" app/build/outputs/apk/debug/app-debug.apk \
+            gh release create "$VERSION_TAG" "$APK_FILE" \
               --title "ExpressiveTV Launcher ${VERSION_TAG}" \
               --notes-file release-notes.md \
               --latest

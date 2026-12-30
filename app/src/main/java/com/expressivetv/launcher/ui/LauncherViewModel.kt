@@ -83,6 +83,8 @@ data class LauncherUiState(
     val availableUpdate: RemoteReleaseInfo? = null,
     val isUpdateModalVisible: Boolean = false,
     val isCheckingUpdates: Boolean = false,
+    val hasCheckedForUpdates: Boolean = false,
+    val updateCheckError: String? = null,
     val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle
 )
 
@@ -953,7 +955,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        _uiState.update { it.copy(isCheckingUpdates = true) }
+        _uiState.update { it.copy(isCheckingUpdates = true, updateCheckError = null) }
         viewModelScope.launch {
             prefsRepo.setLastUpdateCheckMillis(now)
             val result = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
@@ -962,6 +964,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 if (release == null) {
                     _uiState.update {
                         it.copy(
+                            hasCheckedForUpdates = true,
+                            updateCheckError = null,
                             availableUpdate = null,
                             isUpdateModalVisible = false,
                             updateDownloadState = UpdateDownloadState.Idle
@@ -971,24 +975,40 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         showMessage("You're up to date (v${BuildConfig.VERSION_NAME})")
                     }
                 } else {
+                    if (manual) {
+                        prefsRepo.clearUpdateSnooze()
+                    }
                     val currentSettings = _uiState.value.settings
-                    val showNow = shouldShowUpdateModal(
-                        release = release,
-                        snoozedTag = currentSettings.updateSnoozedTag,
-                        snoozeUntilMillis = currentSettings.updateSnoozeUntilMillis,
-                        nowMillis = System.currentTimeMillis(),
-                        manualRequest = manual
-                    ) && (manual || (currentSettings.hasCompletedOnboarding && !_uiState.value.showOnboardingOverlay))
+                    val showNow = if (manual) {
+                        true
+                    } else {
+                        shouldShowUpdateModal(
+                            release = release,
+                            snoozedTag = currentSettings.updateSnoozedTag,
+                            snoozeUntilMillis = currentSettings.updateSnoozeUntilMillis,
+                            nowMillis = System.currentTimeMillis(),
+                            manualRequest = false
+                        ) && currentSettings.hasCompletedOnboarding && !_uiState.value.showOnboardingOverlay
+                    }
                     _uiState.update {
                         it.copy(
+                            hasCheckedForUpdates = true,
+                            updateCheckError = null,
                             availableUpdate = release,
                             isUpdateModalVisible = showNow || it.isUpdateModalVisible
                         )
                     }
                 }
             }.onFailure { err ->
+                val errorText = err.message ?: "Could not reach GitHub Releases"
+                _uiState.update {
+                    it.copy(
+                        hasCheckedForUpdates = true,
+                        updateCheckError = errorText
+                    )
+                }
                 if (manual) {
-                    showMessage(err.message ?: "Could not reach GitHub Releases")
+                    showMessage(errorText)
                 }
             }
         }

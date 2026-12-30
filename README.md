@@ -59,10 +59,10 @@ No liquid glass. No frosted blur. No RenderEffect shaders. No sponsored rows. No
 
 ## Installation
 
-1. Download `app-debug.apk` from the [Releases](https://github.com/dipfas18899-hash/ExpressiveTV-Launcher/releases) page (or build from source below).
+1. Download `ExpressiveTV-Launcher-v*.apk` from the [Releases](https://github.com/dipfas18899-hash/ExpressiveTV-Launcher/releases) page (or build from source below).
 2. Sideload onto your device via USB/file manager or ADB:
    ```bash
-   adb install -r app-debug.apk
+   adb install -r ExpressiveTV-Launcher-v*.apk
    ```
 3. *(Optional, recommended)* Grant `WRITE_SECURE_SETTINGS` once via ADB to enable **Private DNS Ad-Blocker** and **system-wide animation scale** directly inside the launcher:
    ```bash
@@ -117,7 +117,7 @@ cd ExpressiveTV-Launcher
 ```
 
 The debug APK is generated at:
-`app/build/outputs/apk/debug/app-debug.apk`
+`app/build/outputs/apk/debug/ExpressiveTV-Launcher-v1.0.0.apk`
 
 ---
 
