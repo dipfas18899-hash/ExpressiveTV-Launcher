@@ -34,7 +34,9 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.expressivetv.launcher.BuildConfig
 import com.expressivetv.launcher.data.AnimationSpeed
 import com.expressivetv.launcher.data.ClockFormatMode
 import com.expressivetv.launcher.data.CornerStyle
@@ -110,7 +113,9 @@ fun SettingsScreen(
     onIconFitChange: (IconFitMode) -> Unit,
     onIconPaddingChange: (IconPaddingMode) -> Unit,
     onMonochromeIconsChange: (Boolean) -> Unit,
-    onCopyAdbCommand: () -> Unit
+    onCopyAdbCommand: () -> Unit,
+    onOpenPermissionsChecklist: () -> Unit,
+    onCheckForUpdates: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -188,6 +193,8 @@ fun SettingsScreen(
                         onIconPaddingChange = onIconPaddingChange,
                         onMonochromeIconsChange = onMonochromeIconsChange,
                         onCopyAdbCommand = onCopyAdbCommand,
+                        onOpenPermissionsChecklist = onOpenPermissionsChecklist,
+                        onCheckForUpdates = onCheckForUpdates,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -243,6 +250,8 @@ fun SettingsScreen(
                         onIconPaddingChange = onIconPaddingChange,
                         onMonochromeIconsChange = onMonochromeIconsChange,
                         onCopyAdbCommand = onCopyAdbCommand,
+                        onOpenPermissionsChecklist = onOpenPermissionsChecklist,
+                        onCheckForUpdates = onCheckForUpdates,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -349,6 +358,8 @@ private fun SettingsDetailPane(
     onIconPaddingChange: (IconPaddingMode) -> Unit,
     onMonochromeIconsChange: (Boolean) -> Unit,
     onCopyAdbCommand: () -> Unit,
+    onOpenPermissionsChecklist: () -> Unit,
+    onCheckForUpdates: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -409,7 +420,9 @@ private fun SettingsDetailPane(
                 onOpenStorageSettings = onOpenStorageSettings,
                 onExportSettings = onExportSettings,
                 onImportSettings = onImportSettings,
-                onPickWallpaper = onPickWallpaper
+                onPickWallpaper = onPickWallpaper,
+                onOpenPermissionsChecklist = onOpenPermissionsChecklist,
+                onCheckForUpdates = onCheckForUpdates
             )
         }
     }
@@ -557,7 +570,9 @@ private fun SystemTweaksPane(
     onOpenStorageSettings: () -> Unit,
     onExportSettings: () -> Unit,
     onImportSettings: () -> Unit,
-    onPickWallpaper: () -> Unit
+    onPickWallpaper: () -> Unit,
+    onOpenPermissionsChecklist: () -> Unit,
+    onCheckForUpdates: () -> Unit
 ) {
     val theme = LocalExpressiveTheme.current
     val colors = theme.colors
@@ -788,6 +803,52 @@ private fun SystemTweaksPane(
             isPrimary = false,
             isOutlined = true,
             onClick = onPickWallpaper
+        )
+    }
+
+    // Permissions Status shortcut
+    val perms = state.permissionsSnapshot
+    SettingsRowCard(
+        title = "Permissions Status",
+        subtitle = buildString {
+            append("${perms.grantedCount} / ${perms.requiredCount} core permissions granted")
+            if (perms.writeSecureSettingsGranted) {
+                append(" • Secure Settings ADB active")
+            } else {
+                append(" • Optional ADB command available")
+            }
+        }
+    ) {
+        ExpressivePillButton(
+            text = "Manage Permissions",
+            leadingIcon = Icons.Rounded.Security,
+            isPrimary = false,
+            isOutlined = true,
+            onClick = onOpenPermissionsChecklist
+        )
+    }
+
+    // In-App GitHub Releases Updater
+    val updateSubtitle = when {
+        state.isCheckingUpdates -> "Checking GitHub Releases for v${BuildConfig.VERSION_NAME}..."
+        state.availableUpdate != null -> "Installed: v${BuildConfig.VERSION_NAME} • Update available: ${state.availableUpdate.tagName}"
+        else -> "Installed: v${BuildConfig.VERSION_NAME} • Checks GitHub Releases automatically"
+    }
+    SettingsRowCard(
+        title = "App Updates",
+        subtitle = updateSubtitle
+    ) {
+        ExpressivePillButton(
+            text = when {
+                state.isCheckingUpdates -> "Checking..."
+                state.availableUpdate != null -> "View Update"
+                else -> "Check for Updates"
+            },
+            leadingIcon = Icons.Rounded.SystemUpdate,
+            isPrimary = state.availableUpdate != null,
+            isOutlined = state.availableUpdate == null,
+            enabled = !state.isCheckingUpdates,
+            onClick = onCheckForUpdates
         )
     }
 }

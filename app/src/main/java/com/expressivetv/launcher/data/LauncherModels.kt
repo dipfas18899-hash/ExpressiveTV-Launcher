@@ -120,8 +120,78 @@ data class LauncherSettings(
     val showDateOnHome: Boolean = true,
     val clockFormatMode: ClockFormatMode = ClockFormatMode.SYSTEM,
     val gridColumnMode: GridColumnMode = GridColumnMode.AUTO,
-    val privateDnsHostname: String = "dns.adguard-dns.com"
+    val privateDnsHostname: String = "dns.adguard-dns.com",
+    val hasCompletedOnboarding: Boolean = false,
+    val updateSnoozeUntilMillis: Long = 0L,
+    val updateSnoozedTag: String? = null,
+    val updateSnoozeMinutes: Int = 10,
+    val lastUpdateCheckMillis: Long = 0L
 )
+
+data class ReleaseAssetInfo(
+    val name: String,
+    val downloadUrl: String,
+    val sizeBytes: Long,
+    val sha256Digest: String? = null
+)
+
+data class RemoteReleaseInfo(
+    val tagName: String,
+    val versionName: String,
+    val title: String,
+    val changelog: String,
+    val htmlUrl: String,
+    val apkAsset: ReleaseAssetInfo?
+)
+
+sealed interface UpdateDownloadState {
+    data object Idle : UpdateDownloadState
+    data class Downloading(
+        val downloadedBytes: Long,
+        val totalBytes: Long
+    ) : UpdateDownloadState {
+        val fraction: Float
+            get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
+    }
+    data class ReadyToInstall(val apkPath: String, val versionTag: String) : UpdateDownloadState
+    data class NeedsInstallPermission(val apkPath: String, val versionTag: String) : UpdateDownloadState
+    data class Error(val message: String) : UpdateDownloadState
+}
+
+data class PermissionsSnapshot(
+    val notificationsGranted: Boolean = false,
+    val mediaGranted: Boolean = false,
+    val installUnknownAppsGranted: Boolean = false,
+    val usageAccessGranted: Boolean = false,
+    val writeSettingsGranted: Boolean = false,
+    val defaultLauncherGranted: Boolean = false,
+    val writeSecureSettingsGranted: Boolean = false
+) {
+    val runtimeBundleGranted: Boolean
+        get() = notificationsGranted && mediaGranted
+
+    val requiredCount: Int = 6
+    val grantedCount: Int
+        get() = listOf(
+            notificationsGranted,
+            mediaGranted,
+            installUnknownAppsGranted,
+            usageAccessGranted,
+            writeSettingsGranted,
+            defaultLauncherGranted
+        ).count { it }
+
+    val allInteractiveGranted: Boolean
+        get() = grantedCount == requiredCount
+}
+
+enum class OnboardingStep {
+    RUNTIME_PERMISSIONS,
+    INSTALL_UNKNOWN_APPS,
+    USAGE_ACCESS,
+    WRITE_SETTINGS,
+    DEFAULT_LAUNCHER
+}
 
 data class NetworkStatus(
     val isConnected: Boolean = false,

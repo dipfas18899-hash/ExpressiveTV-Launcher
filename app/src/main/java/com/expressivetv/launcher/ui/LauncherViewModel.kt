@@ -2,10 +2,10 @@ package com.expressivetv.launcher.ui
 
 import android.app.Application
 import android.net.Uri
-import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.expressivetv.launcher.BuildConfig
 import com.expressivetv.launcher.ExpressiveLauncherApp
 import com.expressivetv.launcher.data.AnimationSpeed
 import com.expressivetv.launcher.data.AppCatalogLogic
@@ -28,21 +28,28 @@ import com.expressivetv.launcher.data.NavTab
 import com.expressivetv.launcher.data.NetworkStatus
 import com.expressivetv.launcher.data.PermissionPromptState
 import com.expressivetv.launcher.data.PermissionRequestType
+import com.expressivetv.launcher.data.PermissionsSnapshot
 import com.expressivetv.launcher.data.PrivateDnsStatus
+import com.expressivetv.launcher.data.RemoteReleaseInfo
 import com.expressivetv.launcher.data.SettingsSection
 import com.expressivetv.launcher.data.SystemAnimationStatus
 import com.expressivetv.launcher.data.TypographyScale
+import com.expressivetv.launcher.data.UpdateDownloadState
 import com.expressivetv.launcher.input.UniversalKeyMapper
+import com.expressivetv.launcher.system.PermissionsHelper
 import com.expressivetv.launcher.system.PrivateDnsValidator
 import com.expressivetv.launcher.system.SystemActions
 import com.expressivetv.launcher.system.SystemTweaks
+import com.expressivetv.launcher.system.UpdateChecker
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 data class LauncherUiState(
     val activeTab: NavTab = NavTab.HOME,
@@ -50,6 +57,9 @@ data class LauncherUiState(
     val activeSettingsSection: SettingsSection = SettingsSection.APPEARANCE,
     val searchQuery: String = "",
     val focusSearchTrigger: Int = 0,
+    val settingsLoaded: Boolean = false,
+    val showOnboardingOverlay: Boolean = false,
+    val permissionsSnapshot: PermissionsSnapshot = PermissionsSnapshot(),
     val settings: LauncherSettings = LauncherSettings(),
     val installedApps: List<AppEntry> = emptyList(),
     val orderedApps: List<AppEntry> = emptyList(),
@@ -69,7 +79,11 @@ data class LauncherUiState(
     val movingPackage: String? = null,
     val permissionPrompt: PermissionPromptState? = null,
     val statusMessage: String? = null,
-    val privateDnsDraft: String = "dns.adguard-dns.com"
+    val privateDnsDraft: String = "dns.adguard-dns.com",
+    val availableUpdate: RemoteReleaseInfo? = null,
+    val isUpdateModalVisible: Boolean = false,
+    val isCheckingUpdates: Boolean = false,
+    val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -84,6 +98,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var lastLoadedWallpaperPath: String? = null
     private var didSeedThisSession = false
     private var didInitializeDnsDraft = false
+    private var didInitialUpdateCheck = false
+
+    companion object {
+        private const val AUTO_UPDATE_MIN_INTERVAL_MS = 60_000L
+        private const val PERIODIC_UPDATE_INTERVAL_MS = 30L * 60_000L
+        private const val SNOOZE_WATCH_INTERVAL_MS = 5_000L
+
+        fun shouldShowUpdateModal(
+            release: RemoteReleaseInfo?,
+            snoozedTag: String?,
+            snoozeUntilMillis: Long,
+            nowMillis: Long,
+            manualRequest: Boolean
+        ): Boolean {
+            if (release == null) return false
+            if (manualRequest) return true
+            if (snoozedTag == release.tagName && nowMillis < snoozeUntilMillis) {
+                return false
+            }
+            return true
+        }
+    }
 
     init {
         observeSettings()
@@ -92,6 +128,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         observeBattery()
         refreshApps()
         refreshSystemStatuses()
+        startPeriodicUpdateChecks()
+        startSnoozeWatcher()
     }
 
     private fun observeSettings() {
@@ -113,6 +151,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                     recomputeDerivedLists(
                         state.copy(
+                            settingsLoaded = true,
                             settings = newSettings,
                             privateDnsDraft = dnsDraft
                         )
@@ -120,6 +159,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 maybeSeedInitialFavorites(newSettings, _uiState.value.installedApps)
+
+                if (!didInitialUpdateCheck) {
+                    didInitialUpdateCheck = true
+                    checkForUpdates(manual = false)
+                }
             }
         }
     }
@@ -173,17 +217,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun onResumeRefresh() {
+        refreshSystemStatuses()
+        val state = _uiState.value
+        val downloadState = state.updateDownloadState
+        if (downloadState is UpdateDownloadState.NeedsInstallPermission &&
+            PermissionsHelper.canInstallUnknownApps(app)
+        ) {
+            val file = File(downloadState.apkPath)
+            if (file.exists()) {
+                _uiState.update {
+                    it.copy(
+                        updateDownloadState = UpdateDownloadState.ReadyToInstall(
+                            apkPath = file.absolutePath,
+                            versionTag = downloadState.versionTag
+                        )
+                    )
+                }
+                UpdateChecker.launchApkInstaller(app, file)
+            }
+        }
+        if (state.activeTab == NavTab.HOME && state.settings.hasCompletedOnboarding && !state.showOnboardingOverlay) {
+            checkForUpdates(manual = false)
+        }
+    }
+
     fun refreshSystemStatuses() {
         val currentDnsFallback = _uiState.value.settings.privateDnsHostname
         val defaultStatus = SystemActions.getDefaultLauncherStatus(app)
         val dnsStatus = SystemTweaks.readPrivateDnsStatus(app, currentDnsFallback)
         val animStatus = SystemTweaks.readSystemAnimationStatus(app)
+        val permissions = PermissionsHelper.snapshot(app)
 
         _uiState.update {
             it.copy(
                 defaultLauncherStatus = defaultStatus,
                 privateDnsStatus = dnsStatus,
                 systemAnimationStatus = animStatus,
+                permissionsSnapshot = permissions,
                 privateDnsDraft = if (dnsStatus.isEnabled) dnsStatus.hostname else it.privateDnsDraft
             )
         }
@@ -247,6 +318,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     movingPackage = null
                 )
             )
+        }
+        if (tab == NavTab.HOME && _uiState.value.settings.hasCompletedOnboarding) {
+            checkForUpdates(manual = false)
         }
     }
 
@@ -469,6 +543,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun handleBackPressed(): Boolean {
         val state = _uiState.value
         return when {
+            state.showOnboardingOverlay -> {
+                closeOnboardingOverlay()
+                true
+            }
             state.permissionPrompt != null -> {
                 dismissPermissionPrompt()
                 true
@@ -797,5 +875,231 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun isPrivateDnsToggleChecked(): Boolean {
         return _uiState.value.privateDnsStatus.isEnabled
+    }
+
+    // --- Permissions Onboarding ---
+
+    fun openPermissionsChecklist() {
+        refreshSystemStatuses()
+        _uiState.update { it.copy(showOnboardingOverlay = true) }
+    }
+
+    fun closeOnboardingOverlay() {
+        _uiState.update { it.copy(showOnboardingOverlay = false) }
+    }
+
+    fun completeOnboarding() {
+        viewModelScope.launch {
+            prefsRepo.setOnboardingCompleted(true)
+        }
+        _uiState.update { it.copy(showOnboardingOverlay = false) }
+        checkForUpdates(manual = false)
+    }
+
+    // --- In-App Updates & Snooze Timer ---
+
+    private fun startPeriodicUpdateChecks() {
+        viewModelScope.launch {
+            while (true) {
+                delay(PERIODIC_UPDATE_INTERVAL_MS)
+                checkForUpdates(manual = false)
+            }
+        }
+    }
+
+    private fun startSnoozeWatcher() {
+        viewModelScope.launch {
+            while (true) {
+                delay(SNOOZE_WATCH_INTERVAL_MS)
+                val state = _uiState.value
+                val release = state.availableUpdate ?: continue
+                if (state.isUpdateModalVisible) continue
+                if (!state.settings.hasCompletedOnboarding || state.showOnboardingOverlay) continue
+                if (state.activeTab != NavTab.HOME) continue
+                val shouldShow = shouldShowUpdateModal(
+                    release = release,
+                    snoozedTag = state.settings.updateSnoozedTag,
+                    snoozeUntilMillis = state.settings.updateSnoozeUntilMillis,
+                    nowMillis = System.currentTimeMillis(),
+                    manualRequest = false
+                )
+                if (shouldShow) {
+                    _uiState.update { it.copy(isUpdateModalVisible = true) }
+                }
+            }
+        }
+    }
+
+    fun checkForUpdates(manual: Boolean) {
+        val state = _uiState.value
+        if (state.isCheckingUpdates) return
+        val now = System.currentTimeMillis()
+        if (!manual && (now - state.settings.lastUpdateCheckMillis) < AUTO_UPDATE_MIN_INTERVAL_MS) {
+            // Re-evaluate snooze expiry against cached release even if HTTP check is throttled.
+            val cached = state.availableUpdate
+            if (cached != null &&
+                state.settings.hasCompletedOnboarding &&
+                !state.showOnboardingOverlay &&
+                shouldShowUpdateModal(
+                    release = cached,
+                    snoozedTag = state.settings.updateSnoozedTag,
+                    snoozeUntilMillis = state.settings.updateSnoozeUntilMillis,
+                    nowMillis = now,
+                    manualRequest = false
+                )
+            ) {
+                _uiState.update { it.copy(isUpdateModalVisible = true) }
+            }
+            return
+        }
+
+        _uiState.update { it.copy(isCheckingUpdates = true) }
+        viewModelScope.launch {
+            prefsRepo.setLastUpdateCheckMillis(now)
+            val result = UpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+            _uiState.update { it.copy(isCheckingUpdates = false) }
+            result.onSuccess { release ->
+                if (release == null) {
+                    _uiState.update {
+                        it.copy(
+                            availableUpdate = null,
+                            isUpdateModalVisible = false,
+                            updateDownloadState = UpdateDownloadState.Idle
+                        )
+                    }
+                    if (manual) {
+                        showMessage("You're up to date (v${BuildConfig.VERSION_NAME})")
+                    }
+                } else {
+                    val currentSettings = _uiState.value.settings
+                    val showNow = shouldShowUpdateModal(
+                        release = release,
+                        snoozedTag = currentSettings.updateSnoozedTag,
+                        snoozeUntilMillis = currentSettings.updateSnoozeUntilMillis,
+                        nowMillis = System.currentTimeMillis(),
+                        manualRequest = manual
+                    ) && (manual || (currentSettings.hasCompletedOnboarding && !_uiState.value.showOnboardingOverlay))
+                    _uiState.update {
+                        it.copy(
+                            availableUpdate = release,
+                            isUpdateModalVisible = showNow || it.isUpdateModalVisible
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                if (manual) {
+                    showMessage(err.message ?: "Could not reach GitHub Releases")
+                }
+            }
+        }
+    }
+
+    fun selectUpdateSnoozeMinutes(minutes: Int) {
+        val clean = if (minutes == 30) 30 else 10
+        viewModelScope.launch {
+            prefsRepo.setUpdateSnoozeMinutes(clean)
+        }
+    }
+
+    fun snoozeUpdate(minutes: Int) {
+        val release = _uiState.value.availableUpdate ?: run {
+            _uiState.update { it.copy(isUpdateModalVisible = false) }
+            return
+        }
+        val cleanMinutes = if (minutes == 30) 30 else 10
+        val untilMillis = System.currentTimeMillis() + cleanMinutes * 60_000L
+        viewModelScope.launch {
+            prefsRepo.setUpdateSnooze(release.tagName, untilMillis, cleanMinutes)
+        }
+        _uiState.update { it.copy(isUpdateModalVisible = false) }
+        showMessage("Update reminder snoozed for $cleanMinutes min")
+    }
+
+    fun startUpdateDownload() {
+        val release = _uiState.value.availableUpdate ?: return
+        if (_uiState.value.updateDownloadState is UpdateDownloadState.Downloading) return
+
+        _uiState.update {
+            it.copy(updateDownloadState = UpdateDownloadState.Downloading(0L, release.apkAsset?.sizeBytes ?: 0L))
+        }
+        viewModelScope.launch {
+            val result = UpdateChecker.downloadApk(
+                context = app,
+                release = release,
+                currentVersion = BuildConfig.VERSION_NAME
+            ) { downloaded, total ->
+                _uiState.update {
+                    it.copy(updateDownloadState = UpdateDownloadState.Downloading(downloaded, total))
+                }
+            }
+
+            result.onSuccess { apkFile ->
+                if (PermissionsHelper.canInstallUnknownApps(app)) {
+                    _uiState.update {
+                        it.copy(
+                            updateDownloadState = UpdateDownloadState.ReadyToInstall(
+                                apkPath = apkFile.absolutePath,
+                                versionTag = release.tagName
+                            )
+                        )
+                    }
+                    val launched = UpdateChecker.launchApkInstaller(app, apkFile)
+                    if (!launched) {
+                        showMessage("Downloaded update, but could not launch installer.")
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            updateDownloadState = UpdateDownloadState.NeedsInstallPermission(
+                                apkPath = apkFile.absolutePath,
+                                versionTag = release.tagName
+                            )
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        updateDownloadState = UpdateDownloadState.Error(
+                            err.message ?: "Download failed. Check network connection."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun installReadyUpdate() {
+        val downloadState = _uiState.value.updateDownloadState
+        val path = when (downloadState) {
+            is UpdateDownloadState.ReadyToInstall -> downloadState.apkPath
+            is UpdateDownloadState.NeedsInstallPermission -> downloadState.apkPath
+            else -> return
+        }
+        val file = File(path)
+        if (!file.exists()) {
+            _uiState.update { it.copy(updateDownloadState = UpdateDownloadState.Idle) }
+            startUpdateDownload()
+            return
+        }
+        if (!PermissionsHelper.canInstallUnknownApps(app)) {
+            _uiState.update {
+                it.copy(
+                    updateDownloadState = UpdateDownloadState.NeedsInstallPermission(
+                        apkPath = path,
+                        versionTag = _uiState.value.availableUpdate?.tagName ?: ""
+                    )
+                )
+            }
+            return
+        }
+        if (!UpdateChecker.launchApkInstaller(app, file)) {
+            showMessage("Could not start Android package installer.")
+        }
+    }
+
+    fun openReleaseInBrowser() {
+        val url = _uiState.value.availableUpdate?.htmlUrl ?: return
+        UpdateChecker.openReleasePage(app, url)
     }
 }

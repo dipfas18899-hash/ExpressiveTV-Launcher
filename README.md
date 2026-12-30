@@ -41,6 +41,8 @@ No liquid glass. No frosted blur. No RenderEffect shaders. No sponsored rows. No
   - **App Cache Cleaner** inspecting real cache sizes via `StorageStatsManager` (with Usage Access), clearing launcher cache, freeing background RAM via `ActivityManager.killBackgroundProcesses`, and displaying live available/total RAM.
   - **Backup & Restore Settings** exporting/importing real JSON backups via Android Storage Access Framework (SAF).
   - **Wallpaper Source** local storage picker copying and downscaling images safely into internal storage (capped at 1080p `RGB_565` for 2GB RAM stability).
+  - **First-Time Quick Setup ("Allow All Permissions")** onboarding screen sequentially guiding through runtime permissions, Install Unknown Apps, Usage Access, Modify System Settings, and Default Launcher, plus live status and copyable ADB command for `WRITE_SECURE_SETTINGS`. Reopen anytime from **Settings → System & Tweaks → Permissions Status**.
+  - **In-App Update Pop-Up** powered by the public GitHub Releases API (`releases/latest`) with HTTPS APK streaming, live progress bar, SHA-256 verification, one-tap `FileProvider` install (`REQUEST_INSTALL_PACKAGES`), and **Maybe Later** snooze timer (`10 min` / `30 min`) persisted in DataStore.
   - **Home & Dock**, **Icon Style** (Contain/Fill, Padding, Monochrome), and **Motion & Speed** customization panes.
 
 ---
@@ -50,7 +52,7 @@ No liquid glass. No frosted blur. No RenderEffect shaders. No sponsored rows. No
 - **Minimum SDK**: Android 8.0 Oreo (API 26)
 - **Target SDK**: Android 15 (API 35)
 - **Hardware**: Optimized for low-end 2GB RAM AOSP TV boxes (`largeHeap="false"`, bounded LRU icon cache, zero blur/shader passes)
-- **Dependencies**: Zero Google Mobile Services (GMS), zero analytics, zero ads, zero `INTERNET` permission required
+- **Dependencies**: Zero Google Mobile Services (GMS), zero analytics, zero ads; `INTERNET` is used strictly over HTTPS (`usesCleartextTraffic="false"`) for the GitHub Releases update checker & APK downloads
 - **Form Factors**: Android TV, Google TV, AOSP Set-Top Boxes, Fire TV (sideload), tablets, and phones (touch supported natively)
 
 ---

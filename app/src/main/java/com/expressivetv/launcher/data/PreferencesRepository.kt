@@ -48,6 +48,11 @@ class PreferencesRepository(private val context: Context) {
         val CLOCK_FORMAT_MODE = stringPreferencesKey("clock_format_mode")
         val GRID_COLUMN_MODE = stringPreferencesKey("grid_column_mode")
         val PRIVATE_DNS_HOSTNAME = stringPreferencesKey("private_dns_hostname")
+        val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+        val UPDATE_SNOOZE_UNTIL = longPreferencesKey("update_snooze_until_millis")
+        val UPDATE_SNOOZED_TAG = stringPreferencesKey("update_snoozed_tag")
+        val UPDATE_SNOOZE_MINUTES = longPreferencesKey("update_snooze_minutes")
+        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_millis")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.launcherDataStore.data
@@ -199,6 +204,39 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.HAS_COMPLETED_ONBOARDING] = completed
+        }
+    }
+
+    suspend fun setUpdateSnooze(versionTag: String, snoozeUntilMillis: Long, minutes: Int) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.UPDATE_SNOOZED_TAG] = versionTag
+            prefs[Keys.UPDATE_SNOOZE_UNTIL] = snoozeUntilMillis
+            prefs[Keys.UPDATE_SNOOZE_MINUTES] = minutes.toLong()
+        }
+    }
+
+    suspend fun clearUpdateSnooze() {
+        context.launcherDataStore.edit { prefs ->
+            prefs.remove(Keys.UPDATE_SNOOZE_UNTIL)
+            prefs.remove(Keys.UPDATE_SNOOZED_TAG)
+        }
+    }
+
+    suspend fun setUpdateSnoozeMinutes(minutes: Int) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.UPDATE_SNOOZE_MINUTES] = minutes.toLong()
+        }
+    }
+
+    suspend fun setLastUpdateCheckMillis(timestampMillis: Long) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.LAST_UPDATE_CHECK] = timestampMillis
+        }
+    }
+
     suspend fun applyImportedSettings(settings: LauncherSettings) {
         context.launcherDataStore.edit { prefs ->
             prefs[Keys.PINNED_PACKAGES] = encodeList(settings.pinnedPackages.distinct())
@@ -276,7 +314,14 @@ class PreferencesRepository(private val context: Context) {
             showDateOnHome = this[Keys.SHOW_DATE_ON_HOME] ?: true,
             clockFormatMode = enumByName(this[Keys.CLOCK_FORMAT_MODE], ClockFormatMode.SYSTEM),
             gridColumnMode = enumByName(this[Keys.GRID_COLUMN_MODE], GridColumnMode.AUTO),
-            privateDnsHostname = this[Keys.PRIVATE_DNS_HOSTNAME] ?: "dns.adguard-dns.com"
+            privateDnsHostname = this[Keys.PRIVATE_DNS_HOSTNAME] ?: "dns.adguard-dns.com",
+            hasCompletedOnboarding = this[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
+            updateSnoozeUntilMillis = this[Keys.UPDATE_SNOOZE_UNTIL] ?: 0L,
+            updateSnoozedTag = this[Keys.UPDATE_SNOOZED_TAG],
+            updateSnoozeMinutes = (this[Keys.UPDATE_SNOOZE_MINUTES] ?: 10L).toInt().let {
+                if (it == 30) 30 else 10
+            },
+            lastUpdateCheckMillis = this[Keys.LAST_UPDATE_CHECK] ?: 0L
         )
     }
 

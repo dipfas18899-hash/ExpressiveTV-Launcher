@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         analogNavigator.reset()
-        viewModel.refreshSystemStatuses()
+        viewModel.onResumeRefresh()
     }
 
     @SuppressLint("RestrictedApi")
