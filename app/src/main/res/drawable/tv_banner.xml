@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#1B1822"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#2A2535"
+        android:pathData="M24,24h272a20,20 0 0,1 20,20v92a20,20 0 0,1 -20,20h-272a20,20 0 0,1 -20,-20v-92a20,20 0 0,1 20,-20z" />
+    <!-- Icon badge -->
+    <path
+        android:fillColor="#FFB4A2"
+        android:pathData="M56,58h24a8,8 0 0,1 8,8v24a8,8 0 0,1 -8,8h-24a8,8 0 0,1 -8,-8v-24a8,8 0 0,1 8,-8z" />
+    <path
+        android:fillColor="#D0BCFF"
+        android:pathData="M100,58h18a12,12 0 0,1 12,12v16a12,12 0 0,1 -12,12h-18a8,8 0 0,1 -8,-8v-24a8,8 0 0,1 8,-8z" />
+    <path
+        android:fillColor="#F3EDF7"
+        android:pathData="M56,104h24a8,8 0 0,1 8,8v12a8,8 0 0,1 -8,8h-24a8,8 0 0,1 -8,-8v-12a8,8 0 0,1 8,-8z" />
+    <path
+        android:fillColor="#FFB4A2"
+        android:pathData="M111,104a14,14 0 1,1 0,28a14,14 0 1,1 0,-28z" />
+    <!-- Accent bars suggesting TV home pills -->
+    <path
+        android:fillColor="#FFB4A2"
+        android:pathData="M158,64h84a10,10 0 0,1 10,10v0a10,10 0 0,1 -10,10h-84a10,10 0 0,1 -10,-10v0a10,10 0 0,1 10,-10z" />
+    <path
+        android:fillColor="#D0BCFF"
+        android:pathData="M158,96h104a6,6 0 0,1 6,6v0a6,6 0 0,1 -6,6h-104a6,6 0 0,1 -6,-6v0a6,6 0 0,1 6,-6z" />
+    <path
+        android:fillColor="#F3EDF7"
+        android:pathData="M158,118h66a5,5 0 0,1 5,5v0a5,5 0 0,1 -5,5h-66a5,5 0 0,1 -5,-5v0a5,5 0 0,1 5,-5z" />
+</vector>

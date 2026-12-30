@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a crash, focus issue, or unexpected behavior in ExpressiveTV Launcher.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ExpressiveTV Launcher
+        2. Navigate to ...
+        3. Press ...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device & Android version
+      placeholder: e.g. Android TV 12 / AOSP box (2GB RAM)
+    validations:
+      required: true
+  - type: input
+    id: input_device
+    attributes:
+      label: Input device used
+      placeholder: e.g. Bluetooth TV remote, Xbox controller, touch
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs (optional)
+      render: shell
